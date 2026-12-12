@@ -73,9 +73,30 @@ function dayKey(date) {
 }
 
 function dayWindow(now) {
-    const timeMin = dayKey(now) + 'T00:00:00+03:00';
-    const tomorrow = new Date(Date.parse(timeMin) + 86400000);
-    return { time_min: timeMin, time_max: dayKey(tomorrow) + 'T00:00:00+03:00' };
+    const start = Date.parse(dayKey(now) + 'T00:00:00+03:00');
+    return {
+        start,
+        time_min: new Date(start - 7 * 86400000).toISOString(),
+        time_max: new Date(start + 30 * 86400000).toISOString()
+    };
+}
+
+async function previousPublishedAt() {
+    // The timestamp is commit metadata. Calendar contents stay inside the encrypted feed.
+    const url = 'https://api.github.com/repos/' + repository + '/commits?sha=main&path=' + feedPath + '&per_page=1';
+    const dateReader = 'const list = JSON.parse(require("node:fs").readFileSync(0)); console.log(list[0]?.commit?.committer?.date ?? "")';
+    const result = await tools.exec_command({
+        cmd: 'set -o pipefail; curl -fsS --max-time 8 ' + quote(url) + ' | node -e ' + quote(dateReader),
+        max_output_tokens: 300
+    });
+    const date = result.output.trim();
+    return result.exit_code === 0 && Number.isFinite(Date.parse(date)) ? date : null;
+}
+
+function previousSnapshot(content) {
+    const { v, wrapped, iv, data } = JSON.parse(content);
+    if (!isEnvelope({ v, wrapped, iv, data })) throw Error('Previous encrypted envelope is invalid.');
+    return { v, wrapped, iv, data };
 }
 
 async function paginate(read, field, message) {
@@ -100,7 +121,7 @@ function startTime(start) {
     return value;
 }
 
-async function collect(window) {
+async function collect({ time_min, time_max }) {
     const calendars = await paginate(token => tools.mcp__codex_apps__google_calendar_list_calendars({
         max_results: 250, next_page_token: token
     }), 'calendars', 'Could not list Google calendars.');
@@ -110,23 +131,40 @@ async function collect(window) {
     const groups = await Promise.all(readable.map(async cal => {
         if (typeof cal.id !== 'string' || !cal.id) throw Error('Google Calendar returned an invalid calendar.');
         const rows = await paginate(token => tools.mcp__codex_apps__google_calendar_search_events({
-            calendar_id: cal.id, ...window, timezone_str: timezone, max_results: 250, next_page_token: token
+            calendar_id: cal.id, time_min, time_max, timezone_str: timezone, max_results: 250, next_page_token: token
         }), 'events', 'Could not read every Google calendar.');
         const unique = new Map();
         for (const row of rows) {
             if (row.status === 'cancelled') continue;
             const start = row.start_date || row.start;
-            startTime(start);
-            unique.set(JSON.stringify([row.id, start]), {
-                start, title: row.summary || row.display_title || 'Без названия',
-                calendar: cal.summary_override || cal.summary || 'Календарь'
+            const from = startTime(start);
+            const allDay = start.length === 10;
+            const end = row.end_date || row.end || null;
+            const parsedEnd = end ? startTime(end) : from;
+            const unknownEnd = !allDay && (row.end_time_unspecified === true || !end || parsedEnd <= from);
+            const to = allDay ? Math.max(from + 86400000, parsedEnd) : Math.max(from, parsedEnd);
+            if (typeof row.id !== 'string' || !row.id) throw Error('Google Calendar returned an invalid event.');
+            const id = JSON.stringify([cal.id, row.id]);
+            unique.set(id, {
+                id, start, end: unknownEnd ? null : end, from, to, allDay, unknownEnd,
+                transparent: row.transparency === 'transparent', declined: row.my_response_status === 'declined',
+                title: row.summary || row.display_title || 'Без названия',
+                calendar: cal.summary_override || cal.summary || 'Календарь',
+                uid: row.i_cal_uid || null, created: row.created || null, updated: row.updated || null
             });
         }
         return [...unique.values()];
     }));
-    const events = groups.flat().sort((a, b) => startTime(a.start) - startTime(b.start) ||
+    const events = groups.flat().sort((a, b) => a.from - b.from ||
         a.calendar.localeCompare(b.calendar, 'ru') || a.title.localeCompare(b.title, 'ru'));
     return { events, calendars: readable.length, freeBusyOnly: calendars.length - readable.length };
+}
+
+function isEnvelope(envelope) {
+    const base64 = value => typeof value === 'string' && /^[A-Za-z0-9+/]+={0,2}$/.test(value);
+    return Object.keys(envelope).sort().join() === 'data,iv,v,wrapped' && envelope.v === 1 &&
+        base64(envelope.wrapped) && envelope.wrapped.length === 512 &&
+        base64(envelope.iv) && envelope.iv.length === 16 && base64(envelope.data) && envelope.data.length >= 24;
 }
 
 async function encrypt(jwkText, mode, payload) {
@@ -138,31 +176,27 @@ async function encrypt(jwkText, mode, payload) {
     if (result.exit_code !== 0) throw Error('Local encryption failed.');
     const content = result.output.trim() + '\n';
     const envelope = JSON.parse(content);
-    const base64 = value => typeof value === 'string' && /^[A-Za-z0-9+/]+={0,2}$/.test(value);
-    if (Object.keys(envelope).sort().join() !== 'data,iv,v,wrapped' || envelope.v !== 1 ||
-        !base64(envelope.wrapped) || envelope.wrapped.length !== 512 ||
-        !base64(envelope.iv) || envelope.iv.length !== 16 || !base64(envelope.data) || envelope.data.length < 24) {
-        throw Error('Invalid encrypted envelope.');
-    }
+    if (!isEnvelope(envelope)) throw Error('Invalid encrypted envelope.');
     return content;
 }
 
-async function deployed(commit, content) {
-    // Match bytes via SHA-256 so the download never appears in logs.
+async function deployed(commit) {
+    // Match Pages to the immutable commit without logging either encrypted response.
+    const raw = 'https://raw.githubusercontent.com/' + repository + '/' + commit + '/' + feedPath;
     const url = pages + feedPath + '?commit=' + encodeURIComponent(commit);
-    const cmd = 'curl -fsS --max-time 8 ' + quote(url) + ' | sha256sum';
-    const wanted = await tools.exec_command({ cmd: "sha256sum <<'FOX_PRESS_CIPHERTEXT'\n" + content + 'FOX_PRESS_CIPHERTEXT' });
+    const hashCommand = url => 'set -o pipefail\ncurl -fsS --max-time 8 ' + quote(url) + ' | sha256sum';
+    const wanted = await tools.exec_command({ cmd: hashCommand(raw) });
     if (wanted.exit_code !== 0) return false;
     const hash = wanted.output.trim().split(/\s+/)[0];
     if (!/^[a-f0-9]{64}$/.test(hash)) return false;
     for (let attempt = 0; attempt < 18; attempt++) {
-        const live = await tools.exec_command({ cmd: (attempt ? 'sleep 5\n' : '') + 'set -o pipefail\n' + cmd });
+        const live = await tools.exec_command({ cmd: (attempt ? 'sleep 5\n' : '') + hashCommand(url) });
         if (live.exit_code === 0 && live.output.trim().split(/\s+/)[0] === hash) return true;
     }
     return false;
 }
 
-return async function syncCalendar({ mode }) {
+return async function syncCalendar({ mode, headlines }) {
     if (!['test', 'sync'].includes(mode)) throw Error('Invalid calendar sync mode.');
     const now = new Date();
     const window = dayWindow(now);
@@ -170,13 +204,27 @@ return async function syncCalendar({ mode }) {
     const jwk = expect(keyResult, 'Could not fetch the registered public key.');
     const existing = expect(existingResult, 'Could not fetch the existing encrypted feed.');
     if (jwk.sha !== keySha || typeof jwk.content !== 'string') throw Error('Public key has changed.');
-    const sample = { generated: now.toISOString(), events: [
-        { start: window.time_min, title: 'Тестовое событие', calendar: 'Тестовый календарь' }
-    ] };
+    const sampleEvent = {
+        id: 'example', start: new Date(window.start + 9 * 3600000).toISOString(),
+        end: new Date(window.start + 10 * 3600000).toISOString(), from: window.start + 9 * 3600000,
+        to: window.start + 10 * 3600000, title: 'Тестовое событие', calendar: 'Тестовый календарь',
+        allDay: false, transparent: false, declined: false, unknownEnd: false
+    };
+    const prepare = (records, baseline) => ({
+        generated: now.toISOString(),
+        // Keep the original day-only reader working while the new edition loads.
+        events: records.filter(e => e.from < window.start + 86400000 && (e.from >= window.start || e.to > window.start))
+            .map(({ start, title, calendar }) => ({ start, title, calendar })),
+        editorial: createEdition({ now, start: window.start, records, baseline, headlines })
+    });
     // Validate the executor and the key before reading any personal records.
-    const fixture = await encrypt(jwk.content, mode === 'test' ? 'self-test' : 'seal', sample);
-    const stats = mode === 'sync' ? await collect(window) : { events: sample.events, calendars: 1, freeBusyOnly: 0 };
-    const content = mode === 'sync' ? await encrypt(jwk.content, 'seal', { generated: now.toISOString(), events: stats.events }) : fixture;
+    const fixture = await encrypt(jwk.content, mode === 'test' ? 'self-test' : 'seal', prepare([sampleEvent], null));
+    const baseline = mode === 'sync' ? await previousPublishedAt() : null;
+    const stats = mode === 'sync' ? await collect(window) : { events: [sampleEvent], calendars: 1, freeBusyOnly: 0 };
+    const envelope = mode === 'sync' ? await encrypt(jwk.content, 'seal', prepare(stats.events, baseline)) : fixture;
+    // Keep only the immediately prior cipher envelope. It is opened on the device.
+    const previous = previousSnapshot(existing.content);
+    const content = JSON.stringify({ ...JSON.parse(envelope), previous }) + '\n';
     if (dayKey(new Date()) !== dayKey(now)) throw Error('Moscow date changed. Retry with the new date.');
     const keyAgain = expect(await file(keyPath), 'Could not recheck the public key.');
     if (keyAgain.sha !== keySha) throw Error('Public key changed during sync.');
@@ -186,5 +234,5 @@ return async function syncCalendar({ mode }) {
     }), 'Could not commit the encrypted feed.');
     const commit = receipt.commit_sha;
     if (!/^[a-f0-9]{40}$/.test(commit)) throw Error('GitHub did not return a commit SHA.');
-    return { commit, pages: await deployed(commit, content), calendars: stats.calendars, events: stats.events.length, freeBusyOnly: stats.freeBusyOnly };
+    return { commit, pages: await deployed(commit), calendars: stats.calendars, events: stats.events.length, freeBusyOnly: stats.freeBusyOnly };
 };

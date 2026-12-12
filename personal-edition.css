@@ -1,0 +1,142 @@
+#personal {
+    background: #fff;
+    color: #141414;
+    padding: clamp(12px, 3vw, 36px);
+    border: 1px solid #222;
+    font-family: Georgia, 'Times New Roman', serif;
+    color-scheme: light;
+}
+#personal button, #personal textarea {
+    color: #151515;
+    background: #fff;
+    border: 1px solid currentColor;
+    border-radius: 0;
+}
+#personal button:hover, #personal button:focus-visible {
+    background: #151515;
+    color: #fff;
+}
+.personal-access {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: .55rem;
+}
+#personal .personal-access details {
+    margin: 0;
+    font-size: .88rem;
+}
+#personal .personal-access summary { cursor: pointer; }
+#personal .personal-access details button { margin: .35rem .2rem .15rem 0; }
+#cal-status { font: .85rem/1.5 system-ui, sans-serif; }
+.personal-print { margin-top: 1.15rem; }
+#personal .personal-masthead {
+    border-block: 4px double #171717;
+    text-align: left;
+    padding: clamp(1rem, 3vw, 2rem) 0;
+    margin: 0 0 1.45rem;
+    background: #fff;
+}
+.personal-masthead h2 {
+    font-size: clamp(1.95rem, 5.3vw, 4.2rem);
+    line-height: 1.02;
+    letter-spacing: -.042em;
+    margin: .3em 0;
+    border: 0;
+    overflow-wrap: anywhere;
+}
+.personal-kicker, .personal-edition-date {
+    font: 650 .77rem/1.5 system-ui, sans-serif;
+    letter-spacing: .11em;
+    margin: 0;
+}
+.personal-columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1.53fr) minmax(0, 1fr);
+    gap: clamp(16px, 3vw, 36px);
+}
+.personal-sidebar {
+    border-left: 1px solid #aaa;
+    padding-left: clamp(16px, 3vw, 36px);
+}
+#personal .personal-section, #personal .personal-schedule-day {
+    background: #fff;
+    padding: 0;
+    margin: 0 0 1.45rem;
+    border: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+#personal .personal-section h3 {
+    font-size: clamp(1.12rem, 2.2vw, 1.5rem);
+    border-top: 2px solid #222;
+    padding-top: .48rem;
+    margin: 0 0 .65rem;
+    line-height: 1.18;
+}
+.personal-section p { margin: .4rem 0 .65rem; line-height: 1.48; }
+.personal-muted, #personal .personal-list small {
+    color: #505050;
+    font: .82rem/1.5 system-ui, sans-serif;
+}
+#personal .personal-list {
+    list-style: none;
+    padding: 0;
+    margin: .35rem 0;
+}
+.personal-list li {
+    padding: .5rem 0;
+    border-bottom: 1px solid #d5d5d5;
+    line-height: 1.38;
+    overflow-wrap: anywhere;
+}
+.personal-list small { display: block; margin-top: .22rem; }
+.personal-list a, .personal-section > a { color: #272727; text-underline-offset: .17em; font-size: .85rem; }
+.personal-metrics {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin: .25rem 0 .8rem;
+    gap: .7rem;
+}
+.personal-metrics div { border-bottom: 1px solid #222; padding: 0 0 .35rem; }
+.personal-metrics dt { font: .78rem/1.25 system-ui, sans-serif; }
+.personal-metrics dd {
+    font-weight: 700;
+    font-size: clamp(1.1rem, 3vw, 1.7rem);
+    margin: .2rem 0 0;
+    font-variant-numeric: tabular-nums;
+}
+.personal-rail {
+    height: 1.2rem;
+    position: relative;
+    border: 1px solid #222;
+    background: repeating-linear-gradient(to right, #fff 0 calc(25% - 1px), #aaa calc(25% - 1px) 25%);
+}
+.personal-rail span { display: block; position: absolute; inset-block: 0; background: #1b1b1b; }
+.personal-rail-labels { display: flex; justify-content: space-between; font: .68rem system-ui, sans-serif; margin: .23rem 0 .8rem; }
+.personal-chart { margin: .85rem 0; }
+.personal-bars { display: grid; gap: .31rem; margin-bottom: .35rem; }
+.personal-bar-row {
+    display: grid;
+    align-items: center;
+    grid-template-columns: 2.7rem 1fr 4.4rem;
+    gap: .42rem;
+    font: .72rem/1.2 system-ui, sans-serif;
+}
+.personal-track { height: .42rem; background: #e5e5e5; }
+.personal-track span { display: block; height: 100%; background: #222; }
+.personal-bar-value { text-align: right; font-variant-numeric: tabular-nums; }
+.personal-maya-day { font-size: 1.7rem; font-weight: 700; }
+.personal-schedule {
+    border-top: 3px double #222;
+    border-bottom: 1px solid #222;
+    margin: 0 0 1rem;
+    padding: .65rem 0;
+}
+.personal-schedule summary { cursor: pointer; font-weight: 700; }
+#personal .personal-schedule-day { margin: .85rem 0; }
+.personal-schedule-day h4 { margin: 0; }
+@media (max-width: 650px) {
+    .personal-columns { grid-template-columns: minmax(0, 1fr); gap: 0; }
+    .personal-sidebar { border-left: 0; padding-left: 0; }
+}
