@@ -25,7 +25,15 @@ for channel,name in [('retra','Ретранслятор'),('xor_journal','XOR')]
    if len(title)<25 or deny.search(title): continue
    href=link.get('href','')
    if not href.startswith('https://t.me/'+channel+'/'): continue
-   items.append(dict(title=title,source=name,url=href,date=dt.isoformat()))
+   clean=re.sub(r'https?://\S+|@[\w_]+','',t)
+   clean=re.sub(r'[\U0001F300-\U0001FAFF]','',clean).strip()
+   sentences=re.split(r'(?<=[.!?])\s+',clean)
+   complete=[z.strip() for z in sentences if 30<=len(z)<=350 and z[-1:] in '.!?']
+   if not complete: continue
+   title=complete[0]
+   summary=' '.join(complete[1:3])
+   if not summary: continue
+   items.append(dict(title=title,summary=summary,source=name,url=href,date=dt.isoformat()))
  except Exception as e: errors.append(name+': '+str(e))
 items.sort(key=lambda x:x['date'],reverse=True)
 seen=set()
