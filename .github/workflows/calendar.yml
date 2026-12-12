@@ -15,7 +15,12 @@ jobs:
       - run: pip install icalendar recurring-ical-events cryptography
       - run: python calendar_encrypt.py
         env:
-          CALENDAR_ICAL_URL: ${{ secrets.CALENDAR_ICAL_URL }}
+          CALENDAR_ICAL_URL_1: ${{ secrets.CALENDAR_ICAL_URL_1 }}
+          CALENDAR_ICAL_URL_2: ${{ secrets.CALENDAR_ICAL_URL_2 }}
+          CALENDAR_ICAL_URL_3: ${{ secrets.CALENDAR_ICAL_URL_3 }}
+          CALENDAR_ICAL_URL_4: ${{ secrets.CALENDAR_ICAL_URL_4 }}
+          CALENDAR_ICAL_URL_5: ${{ secrets.CALENDAR_ICAL_URL_5 }}
+          CALENDAR_ICAL_URL_6: ${{ secrets.CALENDAR_ICAL_URL_6 }}
           FOX_PRESS_PASSWORD: ${{ secrets.FOX_PRESS_PASSWORD }}
       - run: |
           git config user.name "foxpress-bot"
