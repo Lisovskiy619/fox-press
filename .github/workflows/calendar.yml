@@ -1,0 +1,26 @@
+name: Encrypted calendar
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 * * * *'
+permissions:
+  contents: write
+concurrency:
+  group: calendar-export
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install icalendar recurring-ical-events cryptography
+      - run: python calendar_encrypt.py
+        env:
+          CALENDAR_ICAL_URL: ${{ secrets.CALENDAR_ICAL_URL }}
+          FOX_PRESS_PASSWORD: ${{ secrets.FOX_PRESS_PASSWORD }}
+      - run: |
+          git config user.name "foxpress-bot"
+          git config user.email "foxpress-bot@users.noreply.github.com"
+          git add calendar.enc.json
+          git commit -m "Update encrypted calendar"
+          git pull --rebase
+          git push
