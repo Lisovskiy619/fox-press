@@ -176,7 +176,7 @@
         const e = packet.editorial;
         const page = node('article', undefined, 'personal-print');
         const head = node('header', undefined, 'personal-masthead');
-        head.append(node('p', 'FOX PRESS / ЛИЧНЫЙ ВЫПУСК', 'personal-kicker'), node('h2', e.title),
+        head.append(node('p', 'FOX PRESS / ЛИЧНЫЙ ВЫПУСК', 'personal-kicker'), node('h2', (e.daily.find(v=>v.day===e.day)?.minutes >= 360 ? 'Плотный день' : 'Дела и время для себя') + ' · ' + label(e.day)),
             node('p', 'Редакция ' + date.format(Date.parse(e.generated)) + ' · ' + time.format(Date.parse(e.generated)) + ' МСК', 'personal-edition-date'));
         page.append(head);
         const columns = node('div', undefined, 'personal-columns');
@@ -184,50 +184,35 @@
         const sidebar = node('div', undefined, 'personal-sidebar');
         columns.append(lead, sidebar);
         page.append(columns);
-        const read = section(lead, 'Главная статья');
-        e.article.forEach(paragraph => read.append(node('p', paragraph)));
-        const load = section(lead, 'Нагрузка и сравнение');
-        const metrics = node('dl', undefined, 'personal-metrics');
-        const today = e.daily.find(row => row.day === e.day);
-        for (const [name, value] of [
-            ['Сегодня', duration(today.minutes)], ['Следующие 7 дней', duration(e.week.minutes)],
-            ['Следующие 30 дней', duration(e.month.minutes)],
-            ['Предыдущие 7 дней', e.past.entries ? duration(e.past.minutes) : 'Нет записей']
-        ]) {
-            const group = node('div');
-            group.append(node('dt', name), node('dd', value));
-            metrics.append(group);
-        }
-        load.append(metrics);
-        if (e.past.entries) {
-            const delta = e.week.minutes - e.past.minutes;
-            load.append(node('p', delta ? 'В ближайшие 7 дней занятость по календарю ' + (delta > 0 ? 'выше' : 'ниже') +
-                ' на ' + duration(Math.abs(delta)) + '.': 'Суммарная занятость за два семидневных периода одинакова.'));
-        }
-        load.append(node('p', 'Ближайшие периоды включают сегодня. Нагрузка — длительность занятых интервалов по календарю, без двойного подсчёта пересечений. События на весь день и без указанного окончания не входят в часы.', 'personal-muted'));
-        chart(load, e.daily.slice(7, 14), 'Занятость по дням · ближайшие 7 дней');
-        const more = node('details', undefined, 'personal-schedule');
-        more.append(node('summary', 'Динамика на 30 дней' + (e.past.entries ? ' и предыдущие 7 дней' : '')));
-        chart(more, e.daily.slice(7), 'Занятые интервалы · ближайшие 30 дней');
-        if (e.past.entries) chart(more, e.daily.slice(0, 7), 'Занятые интервалы · предыдущие 7 дней');
-        load.append(more);
-        const day = section(sidebar, 'Шкала занятости');
-        occupancy(day, e);
-        day.append(node('p', 'Свободные окна от 30 минут. Учитывается остаток дня с 09:00 до 21:00 МСК.', 'personal-muted'));
-        list(day, e.openings.map(w => range(w) + ' · ' + duration(Math.round((w[1] - w[0]) / 60000))), 'Подходящих окон в этом интервале нет.');
-        const clash = section(sidebar, 'Пересечения');
-        if (e.conflicts.count > e.conflicts.pairs.length) clash.append(node('p', 'Показаны первые ' + e.conflicts.pairs.length + ' из ' + e.conflicts.count + ' пересечений.'));
-        list(clash, e.conflicts.pairs.map(item => date.format(item.from) + ' · ' + range([item.from, item.to]) + ' · ' + item.titles.join(' / ')),
-            'В ближайшие 30 дней занятые встречи не пересекаются.');
-        const byId = new Map(e.schedule.map(event => [event.id, event]));
-        const attention = section(sidebar, 'Важное впереди');
-        attention.append(node('p', 'Редакционный отбор по названиям: дедлайны, платежи, экзамены и другие явные маркеры.', 'personal-muted'));
-        list(attention, e.important.slice(0, 8).map(id => byId.get(id)).filter(Boolean), 'Явных маркеров важности в названиях не найдено.', event => eventRow(event, true));
-        const changes = section(lead, 'Что изменилось');
-        renderChanges(changes, e, previous);
-        list(section(lead, 'Рекомендации редакции'), e.advice, 'Рекомендаций для этого выпуска нет.');
-        renderAlmanac(sidebar, e);
-        renderSchedule(page, e);
+        const todayStart = midnight(e.day), todayEnd = todayStart + dayMs;
+        const events = e.schedule.filter(v => !v.declined && stamp(v.start) < todayEnd && (stamp(v.start) >= todayStart || (v.end && stamp(v.end) > todayStart)));
+        const unique = [...new Map(events.map(v => [JSON.stringify([v.start,v.end,v.title]),v])).values()].sort((a,b)=>stamp(a.start)-stamp(b.start));
+        const schedule = section(lead, 'Расписание дня');
+        list(schedule, unique, 'Сегодня записей нет.', v => {
+            const row = node('li'); row.append(node('strong', moment(v)+' · '), document.createTextNode(v.title)); return row;
+        });
+        const plan = section(lead, 'Как распределить день');
+        const today = e.daily.find(v=>v.day===e.day);
+        const windows = e.openings || [];
+        const longest = [...windows].sort((a,b)=>(b[1]-b[0])-(a[1]-a[0]))[0];
+        plan.append(node('p', today.minutes >= 360 ? 'Плотный день: не добавляй необязательные дела между встречами.' : 'Оставь время для личных дел и отдыха.'));
+        if(longest) plan.append(node('p', 'Самое длинное окно на момент выпуска: '+range(longest)+'. Используй часть для еды, отдыха или одного личного дела.'));
+        else plan.append(node('p','Длинных свободных окон не найдено. Используй короткие паузы для восстановления.'));
+        const care = section(lead,'Не забыть о себе');
+        list(care, ['Вода — держи рядом и пей регулярно.', 'Питание — сохрани время на полноценный приём пищи.', today.minutes >= 360 ? 'Движение — короткая прогулка или лёгкая разминка, если есть силы.' : 'Движение — выдели время на тренировку или прогулку.', 'Экран — делай короткие перерывы между занятиями.'], '');
+        const tomorrow = e.daily.find(v=>midnight(v.day)===todayEnd);
+        if(tomorrow) section(lead,'Завтра').append(node('p','Запланированная занятость: '+duration(tomorrow.minutes)+'. Оставь время на сон и подготовку.'));
+        const memory = Array.isArray(e.memory) ? e.memory.filter(v=>typeof v==='string').slice(0,5) : [];
+        if(memory.length) list(section(lead,'Редакция помнит'),memory,'');
+        const load = section(sidebar,'Неделя в цифрах');
+        load.append(node('p',duration(e.week.minutes)+' занято по календарю за 7 дней.'));
+        chart(load,e.daily.slice(7,14),'Занятость, не только работа');
+        const byId = new Map(e.schedule.map(v=>[v.id,v]));
+        const attention = section(sidebar,'Важное впереди');
+        list(attention,e.important.slice(0,5).map(id=>byId.get(id)).filter(Boolean),'Нет выделенных событий.',v=>{const row=node('li');row.append(node('strong',date.format(stamp(v.start))+' · '+moment(v)+' · '),document.createTextNode(v.title));return row;});
+        renderAlmanac(sidebar,e);
+        const notes=document.getElementById('private-notes');
+        if(notes){notes.hidden=true;if(notes.previousElementSibling)notes.previousElementSibling.hidden=true;if(notes.nextElementSibling)notes.nextElementSibling.hidden=true;}
         target.replaceChildren(page);
     };
 })();
