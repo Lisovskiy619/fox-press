@@ -152,8 +152,8 @@
         parent.append(details);
     }
     function renderAlmanac(parent, edition) {
-        const h = section(parent, 'Необычные даты');
-        list(h, edition.observances, 'В ближайшие семь дней в редакционном справочнике нет проверенных памятных дат.', item => {
+        const h = edition.observances.length ? section(parent, 'Необычные даты') : null;
+        if(h) list(h, edition.observances, 'В ближайшие семь дней в редакционном справочнике нет проверенных памятных дат.', item => {
             const row = node('li');
             row.append(node('strong', label(item.date) + ' · ' + item.title), node('p', item.note), source('Источник даты', item.url));
             return row;
@@ -202,6 +202,19 @@
         list(care, ['Вода — держи рядом и пей регулярно.', 'Питание — сохрани время на полноценный приём пищи.', today.minutes >= 360 ? 'Движение — короткая прогулка или лёгкая разминка, если есть силы.' : 'Движение — выдели время на тренировку или прогулку.', 'Экран — делай короткие перерывы между занятиями.'], '');
         const tomorrow = e.daily.find(v=>midnight(v.day)===todayEnd);
         if(tomorrow) section(lead,'Завтра').append(node('p','Запланированная занятость: '+duration(tomorrow.minutes)+'. Оставь время на сон и подготовку.'));
+        const recent = e.daily.filter(v=>midnight(v.day)>=todayStart-2*dayMs && midnight(v.day)<=todayStart);
+        const total = recent.reduce((sum,v)=>sum+v.minutes,0);
+        const heavy = recent.filter(v=>v.minutes>=360).length;
+        if(recent.length===3 && heavy>=2) {
+            const recovery=section(lead,'Восстановление');
+            recovery.append(node('p','За три дня в календаре занято '+duration(total)+'. Два или больше дней плотные. По возможности оставь вечер без дополнительных обязательств и выдели 7–9 часов на сон.'));
+        }
+        const life=section(lead,'Время для жизни');
+        if(longest && longest[1]-longest[0]>=60*60000) {
+            life.append(node('p',range(longest)+' — возможное окно для прогулки, времени с близкими или любимого занятия. Не обязательно заполнять его работой.'));
+        } else {
+            life.append(node('p','Сегодня лучше выбрать небольшую паузу для себя, не превращая отдых в ещё одну задачу.'));
+        }
         const memory = Array.isArray(e.memory) ? e.memory.filter(v=>typeof v==='string').slice(0,5) : [];
         if(memory.length) list(section(lead,'Редакция помнит'),memory,'');
         const load = section(sidebar,'Неделя в цифрах');
